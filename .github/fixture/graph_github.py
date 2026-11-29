@@ -38,8 +38,8 @@ class GitHubGraphReader:
     def __init__(self, origin, owner, repo, repository_id, token):
         if not isinstance(origin, str):
             raise GraphGitHubError('Invalid API origin')
-        parsed = urlsplit(origin)
         try:
+            parsed = urlsplit(origin)
             port = parsed.port
         except ValueError as exc:
             raise GraphGitHubError('Invalid API origin') from exc
@@ -50,7 +50,7 @@ class GitHubGraphReader:
         if (not all(isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9_.-]+', v)
                     for v in (owner, repo)) or owner in ('.', '..') or repo in ('.', '..')
                 or not _positive(repository_id)
-                or not isinstance(token, str) or not token or any(c.isspace() for c in token)):
+                or not isinstance(token, str) or not re.fullmatch(r'[!-~]+', token)):
             raise GraphGitHubError('Invalid repository identity or API token')
         self.origin = origin.rstrip('/')
         self.prefix = '/repos/' + quote(owner, safe='') + '/' + quote(repo, safe='')
