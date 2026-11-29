@@ -1,0 +1,24 @@
+name: Disable fence fixture
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'quick or hold'
+        required: true
+        type: choice
+        options:
+          - quick
+          - hold
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Hold a run while disabled
+        env:
+          SCENARIO: ${{ inputs.scenario }}
+        run: |
+          echo "started:$SCENARIO"
+          if [ "$SCENARIO" = hold ]; then sleep 100; fi
+          echo "completed:$SCENARIO"
