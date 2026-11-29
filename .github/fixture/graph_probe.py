@@ -66,6 +66,15 @@ def main():
     request = Request(request_url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
     with urlopen(request, timeout=10) as response:
         token = json.load(response)['value']
+    for label, check in (
+            ('oidc', lambda: validator(token, oidc.ISSUER, AUDIENCE)),
+            ('jobs', lambda: reader.list_jobs(run_id, 1)),
+            ('workflow', lambda: reader.read_workflow(WORKFLOW_PATH, os.environ['GITHUB_SHA']))):
+        try:
+            check()
+            print(json.dumps({'component': label, 'ok': True}, sort_keys=True))
+        except Exception as exc:
+            print(json.dumps({'component': label, 'ok': False, 'error_type': type(exc).__name__}, sort_keys=True))
     job_name = os.environ['GITHUB_JOB']
     own = graph.GraphEvidence(dataclasses.replace(config, preflight_job_name=job_name),
                               validator, reader.list_jobs, reader.read_workflow)
