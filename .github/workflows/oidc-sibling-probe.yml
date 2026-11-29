@@ -1,0 +1,185 @@
+name: OIDC sibling probe
+
+on:
+  push:
+    branches: [codex/issue-868-oidc-probe]
+
+permissions: {}
+
+jobs:
+  alpha:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify GitHub OIDC identity
+        shell: bash
+        run: |
+          python3 - <<'PYCODE'
+          import base64, json, os, subprocess, sys, time
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          def unb64(value):
+              return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
+
+          def length(n):
+              if n < 128:
+                  return bytes([n])
+              b = n.to_bytes((n.bit_length() + 7) // 8, 'big')
+              return bytes([128 + len(b)]) + b
+
+          def tlv(tag, value):
+              return bytes([tag]) + length(len(value)) + value
+
+          def integer(value):
+              value = value.lstrip(b'\x00') or b'\x00'
+              return tlv(2, (b'\x00' if value[0] & 128 else b'') + value)
+
+          def public_pem(key):
+              rsa = tlv(48, integer(unb64(key['n'])) + integer(unb64(key['e'])))
+              algorithm = bytes.fromhex('300d06092a864886f70d0101010500')
+              spki = tlv(48, algorithm + tlv(3, b'\x00' + rsa))
+              return b'-----BEGIN PUBLIC KEY-----\n' + base64.encodebytes(spki) + b'-----END PUBLIC KEY-----\n'
+
+          def verify(pem, signature, message):
+              pubread, pubwrite = os.pipe()
+              sigread, sigwrite = os.pipe()
+              try:
+                  os.write(pubwrite, pem)
+                  os.write(sigwrite, signature)
+                  os.close(pubwrite)
+                  os.close(sigwrite)
+                  result = subprocess.run(['openssl', 'dgst', '-sha256', '-verify', f'/dev/fd/{pubread}',
+                                           '-signature', f'/dev/fd/{sigread}'], input=message,
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                          pass_fds=(pubread, sigread), timeout=10)
+                  return result.returncode == 0
+              finally:
+                  os.close(pubread)
+                  os.close(sigread)
+
+          try:
+              audience = 'https://example.invalid/issue-868-oidc-probe'
+              request_url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+              separator = '&' if '?' in request_url else '?'
+              request_url += separator + urlencode({'audience': audience})
+              req = Request(request_url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urlopen(req, timeout=10) as response:
+                  token = json.load(response)['value']
+              parts = token.split('.')
+              if len(parts) != 3:
+                  raise ValueError('token structure')
+              header, payload = json.loads(unb64(parts[0])), json.loads(unb64(parts[1]))
+              if header.get('alg') != 'RS256' or not isinstance(header.get('kid'), str):
+                  raise ValueError('algorithm')
+              with urlopen('https://token.actions.githubusercontent.com/.well-known/jwks', timeout=10) as response:
+                  keys = json.load(response)['keys']
+              matches = [k for k in keys if k.get('kid') == header['kid'] and k.get('kty') == 'RSA' and k.get('use') == 'sig']
+              if len(matches) != 1 or not verify(public_pem(matches[0]), unb64(parts[2]), (parts[0] + '.' + parts[1]).encode('ascii')):
+                  raise ValueError('signature')
+              now = int(time.time())
+              if (payload.get('iss') != 'https://token.actions.githubusercontent.com' or payload.get('aud') != audience
+                      or not isinstance(payload.get('exp'), int) or payload['exp'] <= now
+                      or not isinstance(payload.get('nbf'), int) or payload['nbf'] > now + 60
+                      or not isinstance(payload.get('iat'), int) or payload['iat'] > now + 60
+                      or payload.get('repository_id') != os.environ['GITHUB_REPOSITORY_ID']
+                      or payload.get('run_id') != os.environ['GITHUB_RUN_ID']
+                      or payload.get('run_attempt') != os.environ['GITHUB_RUN_ATTEMPT']):
+                  raise ValueError('claims')
+              fields = ('repository_id', 'run_id', 'run_attempt', 'event_name', 'ref', 'ref_type',
+                        'sha', 'workflow_ref', 'workflow_sha', 'check_run_id', 'job_workflow_ref', 'job_workflow_sha')
+              print(json.dumps({'signature_verified': True, 'claims': {field: payload.get(field) for field in fields}}, sort_keys=True))
+          except Exception:
+              print('oidc_verification_failed', file=sys.stderr)
+              sys.exit(1)
+          PYCODE
+  beta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Verify GitHub OIDC identity
+        shell: bash
+        run: |
+          python3 - <<'PYCODE'
+          import base64, json, os, subprocess, sys, time
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          def unb64(value):
+              return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
+
+          def length(n):
+              if n < 128:
+                  return bytes([n])
+              b = n.to_bytes((n.bit_length() + 7) // 8, 'big')
+              return bytes([128 + len(b)]) + b
+
+          def tlv(tag, value):
+              return bytes([tag]) + length(len(value)) + value
+
+          def integer(value):
+              value = value.lstrip(b'\x00') or b'\x00'
+              return tlv(2, (b'\x00' if value[0] & 128 else b'') + value)
+
+          def public_pem(key):
+              rsa = tlv(48, integer(unb64(key['n'])) + integer(unb64(key['e'])))
+              algorithm = bytes.fromhex('300d06092a864886f70d0101010500')
+              spki = tlv(48, algorithm + tlv(3, b'\x00' + rsa))
+              return b'-----BEGIN PUBLIC KEY-----\n' + base64.encodebytes(spki) + b'-----END PUBLIC KEY-----\n'
+
+          def verify(pem, signature, message):
+              pubread, pubwrite = os.pipe()
+              sigread, sigwrite = os.pipe()
+              try:
+                  os.write(pubwrite, pem)
+                  os.write(sigwrite, signature)
+                  os.close(pubwrite)
+                  os.close(sigwrite)
+                  result = subprocess.run(['openssl', 'dgst', '-sha256', '-verify', f'/dev/fd/{pubread}',
+                                           '-signature', f'/dev/fd/{sigread}'], input=message,
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                          pass_fds=(pubread, sigread), timeout=10)
+                  return result.returncode == 0
+              finally:
+                  os.close(pubread)
+                  os.close(sigread)
+
+          try:
+              audience = 'https://example.invalid/issue-868-oidc-probe'
+              request_url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+              separator = '&' if '?' in request_url else '?'
+              request_url += separator + urlencode({'audience': audience})
+              req = Request(request_url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urlopen(req, timeout=10) as response:
+                  token = json.load(response)['value']
+              parts = token.split('.')
+              if len(parts) != 3:
+                  raise ValueError('token structure')
+              header, payload = json.loads(unb64(parts[0])), json.loads(unb64(parts[1]))
+              if header.get('alg') != 'RS256' or not isinstance(header.get('kid'), str):
+                  raise ValueError('algorithm')
+              with urlopen('https://token.actions.githubusercontent.com/.well-known/jwks', timeout=10) as response:
+                  keys = json.load(response)['keys']
+              matches = [k for k in keys if k.get('kid') == header['kid'] and k.get('kty') == 'RSA' and k.get('use') == 'sig']
+              if len(matches) != 1 or not verify(public_pem(matches[0]), unb64(parts[2]), (parts[0] + '.' + parts[1]).encode('ascii')):
+                  raise ValueError('signature')
+              now = int(time.time())
+              if (payload.get('iss') != 'https://token.actions.githubusercontent.com' or payload.get('aud') != audience
+                      or not isinstance(payload.get('exp'), int) or payload['exp'] <= now
+                      or not isinstance(payload.get('nbf'), int) or payload['nbf'] > now + 60
+                      or not isinstance(payload.get('iat'), int) or payload['iat'] > now + 60
+                      or payload.get('repository_id') != os.environ['GITHUB_REPOSITORY_ID']
+                      or payload.get('run_id') != os.environ['GITHUB_RUN_ID']
+                      or payload.get('run_attempt') != os.environ['GITHUB_RUN_ATTEMPT']):
+                  raise ValueError('claims')
+              fields = ('repository_id', 'run_id', 'run_attempt', 'event_name', 'ref', 'ref_type',
+                        'sha', 'workflow_ref', 'workflow_sha', 'check_run_id', 'job_workflow_ref', 'job_workflow_sha')
+              print(json.dumps({'signature_verified': True, 'claims': {field: payload.get(field) for field in fields}}, sort_keys=True))
+          except Exception:
+              print('oidc_verification_failed', file=sys.stderr)
+              sys.exit(1)
+          PYCODE
