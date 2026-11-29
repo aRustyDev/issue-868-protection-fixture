@@ -1,0 +1,27 @@
+name: Upstream rerun overlap fixture
+
+on:
+  push:
+    branches: [codex/issue-868-overlap-probe]
+
+permissions: {}
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Complete inert upstream
+        run: echo upstream-finished
+
+  guarded:
+    needs: upstream
+    if: ${{ github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Report inert marker
+        env:
+          FIXTURE_ATTEMPT: ${{ github.run_attempt }}
+        run: printf 'fixture_attempt=%s\n' "$FIXTURE_ATTEMPT"
