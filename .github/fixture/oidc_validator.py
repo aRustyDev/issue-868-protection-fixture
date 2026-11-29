@@ -147,9 +147,12 @@ class GitHubOIDCValidator:
         claims = _json(_decode(encoded_claims, 24576))
         signature = _decode(encoded_signature, 1024)
         kid = header.get('kid')
-        if (set(header) - {'alg', 'kid', 'typ'} or header.get('alg') != 'RS256'
+        if (set(header) - {'alg', 'kid', 'typ', 'x5t'} or header.get('alg') != 'RS256'
                 or header.get('typ', 'JWT') != 'JWT' or not isinstance(kid, str)
                 or not re.fullmatch(r'[A-Za-z0-9_.-]{1,256}', kid)):
+            _deny()
+        thumbprint = header.get('x5t')
+        if 'x5t' in header and len(_decode(thumbprint, 27)) != 20:
             _deny()
         data = self.fetch_jwks()
         if not isinstance(data, bytes) or len(data) > MAX_JWKS:
@@ -164,7 +167,8 @@ class GitHubOIDCValidator:
         key = candidates[0]
         if (key.get('kty') != 'RSA' or key.get('alg') != 'RS256' or key.get('use') != 'sig'
                 or any(k in key for k in ('d', 'p', 'q', 'dp', 'dq', 'qi', 'oth'))
-                or ('key_ops' in key and key['key_ops'] != ['verify'])):
+                or ('key_ops' in key and key['key_ops'] != ['verify'])
+                or (thumbprint is not None and 'x5t' in key and key['x5t'] != thumbprint)):
             _deny()
         public_key = _public_key(key)
         self._verify_signature(public_key, signature, (encoded_header + '.' + encoded_claims).encode('ascii'))
