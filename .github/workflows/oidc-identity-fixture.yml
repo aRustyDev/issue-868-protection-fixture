@@ -1,0 +1,44 @@
+name: OIDC identity fixture
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/oidc-identity-fixture.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Inspect non-secret OIDC identity claims
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import sys
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          try:
+              url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+              separator = '&' if '?' in url else '?'
+              url += separator + urlencode({'audience': 'https://example.invalid/issue-868-fixture'})
+              request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urlopen(request, timeout=10) as response:
+                  encoded = json.load(response)['value'].split('.')[1]
+              payload = json.loads(base64.urlsafe_b64decode(encoded + '=' * (-len(encoded) % 4)))
+              fields = ('repository_id', 'run_id', 'run_attempt', 'environment', 'workflow_ref', 'check_run_id', 'event_name', 'ref')
+              print(json.dumps({field: payload.get(field) for field in fields}, sort_keys=True))
+          except Exception:
+              print('OIDC fixture failed without exposing token or response', file=sys.stderr)
+              sys.exit(1)
+          PY
