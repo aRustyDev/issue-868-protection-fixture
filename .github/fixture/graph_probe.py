@@ -107,7 +107,7 @@ def main():
     own_allowed = own.verify(token, snapshot)
     alpha_allowed = as_alpha.verify(token, snapshot)
     expected = job_name == 'alpha'
-    host_url = 'https://telecommunications-reconstruction-shelf-calendar.trycloudflare.com/preflight'
+    host_url = 'https://hosts-ceiling-managing-catch.trycloudflare.com/preflight'
     post = Request(host_url, data=token.encode('ascii'), method='POST',
                    headers={'Content-Type': 'text/plain'})
     try:

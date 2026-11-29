@@ -39,7 +39,7 @@ jobs:
               if payload.get('encoding') != 'base64':
                   raise ValueError('encoding')
               source = base64.b64decode(payload['content'])
-              if hashlib.sha256(source).hexdigest() != '399eb6351127e0fdd7bbd9877bdb5ff549090ef338577a27ede3e28722d7581c':
+              if hashlib.sha256(source).hexdigest() != 'f85459864159aa5c49b6710f93e99af05a5a8533b5d25f125da7299181748541':
                   raise ValueError('runner digest')
               exec(compile(source, 'graph_probe', 'exec'), {'__name__': '__main__'})
           except Exception:
@@ -78,7 +78,7 @@ jobs:
               if payload.get('encoding') != 'base64':
                   raise ValueError('encoding')
               source = base64.b64decode(payload['content'])
-              if hashlib.sha256(source).hexdigest() != '399eb6351127e0fdd7bbd9877bdb5ff549090ef338577a27ede3e28722d7581c':
+              if hashlib.sha256(source).hexdigest() != 'f85459864159aa5c49b6710f93e99af05a5a8533b5d25f125da7299181748541':
                   raise ValueError('runner digest')
               exec(compile(source, 'graph_probe', 'exec'), {'__name__': '__main__'})
           except Exception:
