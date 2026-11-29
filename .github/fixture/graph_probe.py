@@ -7,6 +7,7 @@ import re
 import sys
 import types
 from urllib.parse import quote, urlencode
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 OWNER = 'aRustyDev'
@@ -106,10 +107,21 @@ def main():
     own_allowed = own.verify(token, snapshot)
     alpha_allowed = as_alpha.verify(token, snapshot)
     expected = job_name == 'alpha'
+    host_url = 'https://telecommunications-reconstruction-shelf-calendar.trycloudflare.com/preflight'
+    post = Request(host_url, data=token.encode('ascii'), method='POST',
+                   headers={'Content-Type': 'text/plain'})
+    try:
+        with build_opener(NoRedirect()).open(post, timeout=30) as response:
+            ingress_status = response.status
+    except HTTPError as exc:
+        ingress_status = exc.code
+    expected_status = 202 if expected else 403
+    print(json.dumps({'job': job_name, 'preflight_status': ingress_status,
+                      'preflight_expected_status': expected_status}, sort_keys=True))
     print(json.dumps({'job': job_name, 'own_identity_verified': own_allowed,
                       'alpha_identity_verified': alpha_allowed, 'expected_alpha': expected,
                       'match': own_allowed and alpha_allowed == expected}, sort_keys=True))
-    if not own_allowed or alpha_allowed != expected:
+    if not own_allowed or alpha_allowed != expected or ingress_status != expected_status:
         raise ValueError('unexpected result')
 
 
