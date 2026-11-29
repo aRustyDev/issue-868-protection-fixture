@@ -3,6 +3,7 @@ import dataclasses
 import hashlib
 import json
 import os
+import re
 import sys
 import types
 from urllib.parse import quote, urlencode
@@ -75,6 +76,29 @@ def main():
             print(json.dumps({'component': label, 'ok': True}, sort_keys=True))
         except Exception as exc:
             print(json.dumps({'component': label, 'ok': False, 'error_type': type(exc).__name__}, sort_keys=True))
+            if label == 'oidc':
+                try:
+                    header_part, claim_part, _ = token.split('.')
+                    header = json.loads(oidc._decode(header_part, 4096))
+                    claims = json.loads(oidc._decode(claim_part, 24576))
+                    kid = header.get('kid')
+                    keys = json.loads(oidc._fetch_jwks())['keys']
+                    found = [key for key in keys if key.get('kid') == kid]
+                    times = all(type(claims.get(key)) is int for key in ('iat', 'nbf', 'exp'))
+                    key = found[0] if len(found) == 1 else {}
+                    exp = int.from_bytes(oidc._decode(key['e'], 16), 'big') if key.get('e') else None
+                    print(json.dumps({'header_fields': sorted(header),
+                                      'alg_is_rs256': header.get('alg') == 'RS256',
+                                      'typ_is_jwt_or_absent': header.get('typ', 'JWT') == 'JWT',
+                                      'kid_format_allowed': isinstance(kid, str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,256}', kid) is not None,
+                                      'time_types_int': times,
+                                      'lifetime_le_600': times and claims['exp'] - claims['iat'] <= 600,
+                                      'aud_exact': claims.get('aud') == AUDIENCE,
+                                      'iss_exact': claims.get('iss') == oidc.ISSUER,
+                                      'unique_kid': len(found) == 1,
+                                      'key_is_rsa_rs256_sig_e65537': key.get('kty') == 'RSA' and key.get('alg') == 'RS256' and key.get('use') == 'sig' and exp == 65537}, sort_keys=True))
+                except Exception:
+                    print('oidc_diagnostic_failed')
     job_name = os.environ['GITHUB_JOB']
     own = graph.GraphEvidence(dataclasses.replace(config, preflight_job_name=job_name),
                               validator, reader.list_jobs, reader.read_workflow)
