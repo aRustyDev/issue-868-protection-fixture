@@ -1,0 +1,86 @@
+name: Synthetic sibling signer counterexample
+
+on:
+  push:
+    branches: [codex/issue-868-attempt-guard]
+    paths: [.github/workflows/stage-sibling-attestation-fixture.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  honest-stage:
+    name: Synthetic stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      check-run-id: ${{ steps.identity.outputs.check_run_id }}
+    steps:
+      - name: Complete inert synthetic stage
+        id: identity
+        shell: bash
+        env:
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$CHECK_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          printf 'check_run_id=%s\n' "$CHECK_RUN_ID" >> "$GITHUB_OUTPUT"
+          echo 'Inert synthetic stage completed.'
+
+  sibling-signer:
+    name: Sibling signer
+    needs: honest-stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Write synthetic receipt claiming the other job
+        shell: bash
+        env:
+          CLAIMED_CHECK_RUN_ID: ${{ needs.honest-stage.outputs.check-run-id }}
+          ACTUAL_CHECK_RUN_ID: ${{ job.check_run_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          e = os.environ
+          for key in ('GITHUB_REPOSITORY_ID', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT',
+                      'CLAIMED_CHECK_RUN_ID', 'ACTUAL_CHECK_RUN_ID'):
+              assert re.fullmatch(r'[1-9][0-9]*', e[key])
+          assert e['CLAIMED_CHECK_RUN_ID'] != e['ACTUAL_CHECK_RUN_ID']
+          receipt = {
+              'schema': 'synthetic-sibling-stage-receipt/v1',
+              'repository_id': e['GITHUB_REPOSITORY_ID'],
+              'run_id': e['GITHUB_RUN_ID'],
+              'run_attempt': e['GITHUB_RUN_ATTEMPT'],
+              'workflow_sha': e['GITHUB_SHA'],
+              'claimed_stage_check_run_id': e['CLAIMED_CHECK_RUN_ID'],
+              'claimed_result': 'success',
+              'target': 'synthetic-only',
+          }
+          with open('receipt.json', 'w', encoding='utf-8') as stream:
+              json.dump(receipt, stream, sort_keys=True, separators=(',', ':'))
+              stream.write('\n')
+          with open('predicate.json', 'w', encoding='utf-8') as stream:
+              json.dump(receipt, stream, sort_keys=True, separators=(',', ':'))
+          print('Synthetic sibling claims check run:', e['CLAIMED_CHECK_RUN_ID'])
+          print('Actual sibling check run:', e['ACTUAL_CHECK_RUN_ID'])
+          PY
+      - name: Sign synthetic receipt from sibling
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: receipt.json
+          predicate-type: https://example.invalid/issue-868/sibling-stage-receipt/v1
+          predicate-path: predicate.json
+      - name: Upload synthetic receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: issue-868-sibling-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: receipt.json
+          retention-days: 1
+          if-no-files-found: error
