@@ -18,7 +18,7 @@ WORKFLOW_PATH = '.github/workflows/oidc-sibling-probe.yml'
 TEST_REF = 'refs/heads/codex/issue-868-oidc-probe'
 WORKFLOW_REF = f'{OWNER}/{REPO}/{WORKFLOW_PATH}@{TEST_REF}'
 AUDIENCE = 'https://example.invalid/issue-868-oidc-probe'
-MODULE_DIGESTS = {'graph_evidence': '70d235b00caf3294d369b7e0fc2a2509bb42a8e199d0eb216f0b831668360e16', 'graph_github': 'dda5d1ef4eaa1ad03c6089a498e627a7d5b745d87ae6411d3632ba7f6f442837', 'oidc_validator': '8e0402c1ee6b4fdb7b09fa09eed42c77851fd09aa2f683ea17f2c63557722b80'}
+MODULE_DIGESTS = {'graph_evidence': 'a73af7f83e02969c73e1734929898aed16ef6333bb3e442c66a4ab5384cbdfe0', 'graph_github': 'dda5d1ef4eaa1ad03c6089a498e627a7d5b745d87ae6411d3632ba7f6f442837', 'oidc_validator': '8e0402c1ee6b4fdb7b09fa09eed42c77851fd09aa2f683ea17f2c63557722b80'}
 
 
 class NoRedirect(HTTPRedirectHandler):

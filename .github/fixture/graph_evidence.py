@@ -63,6 +63,7 @@ def verify_listing(config, listing, run_id, attempt, check_id, *, require_all):
     ids = set()
     names = set()
     preflight = []
+    protected = []
     for job in listing.jobs:
         _require(isinstance(job, dict) and _positive(job.get('id'))
                  and type(job.get('run_id')) is int and job['run_id'] == run_id
@@ -73,9 +74,12 @@ def verify_listing(config, listing, run_id, attempt, check_id, *, require_all):
         names.add(job['name'])
         if job['name'] == config.preflight_job_name:
             preflight.append(job)
+        else:
+            protected.append(job)
     expected = set(config.expected_job_names)
     _require(names <= expected and (not require_all or names == expected)
              and len(preflight) == 1 and str(preflight[0]['id']) == str(check_id))
+    return protected[0]['id'] if len(protected) == 1 else None
 
 
 class GraphEvidence:
