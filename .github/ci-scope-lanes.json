@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "lanes": [
+    {
+      "id": "test",
+      "job": "test",
+      "workflow": ".github/workflows/scope-reusable-test.yml",
+      "check": "test",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "src/**"
+      ],
+      "cells": [
+        "linux",
+        "windows"
+      ],
+      "command": "python -m unittest discover -s tests",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Expected cells; one evidence artifact per cell and verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Python and project test suite"
+    },
+    {
+      "id": "docs",
+      "job": "docs",
+      "workflow": ".github/workflows/scope-reusable-docs.yml",
+      "check": "docs",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "docs/**"
+      ],
+      "cells": [
+        "linux",
+        "windows"
+      ],
+      "command": "python -m unittest discover -s tests",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Expected cells; one evidence artifact per cell and verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Python and project test suite"
+    }
+  ]
+}
