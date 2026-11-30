@@ -1,4 +1,4 @@
-name: Late job adversarial preflight fixture
+name: Dependent job timing preflight fixture
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
               request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
               with urlopen(request, timeout=10) as response:
                   token = json.load(response)['value']
-              request = Request('https://sit-increase-potter-locale.trycloudflare.com/preflight',
+              request = Request('https://clubs-remark-stereo-load.trycloudflare.com/preflight',
                                 data=token.encode('ascii'), method='POST', headers={'Content-Type': 'text/plain'})
               with build_opener(NoRedirect()).open(request, timeout=30) as response:
                   status = response.status
@@ -40,17 +40,13 @@ jobs:
               print('fixture_preflight_failed', file=sys.stderr)
               sys.exit(1)
           PY
+          sleep 15
   protected:
+    needs: preflight
     if: ${{ github.run_attempt == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: release
     steps:
-      - name: Hold unprotected stand-in
-        run: sleep 60
-  rogue:
-    needs: protected
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Inert late marker
-        run: echo fixture-rogue
+      - name: Inert protected marker
+        run: echo fixture-protected
