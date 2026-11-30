@@ -1,0 +1,23 @@
+name: Pending environment matrix fixture
+
+on:
+  push:
+    branches: [codex/issue-868-matrix-probe]
+
+permissions: {}
+
+jobs:
+  probe:
+    if: ${{ github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [alpha, beta]
+    environment: release
+    steps:
+      - name: Print inert marker
+        env:
+          FIXTURE_SLOT: ${{ matrix.slot }}
+        run: printf 'slot=%s\n' "$FIXTURE_SLOT"
