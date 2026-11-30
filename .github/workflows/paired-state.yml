@@ -29,7 +29,7 @@ jobs:
               request = Request(url, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
               with urlopen(request, timeout=10) as response:
                   token = json.load(response)['value']
-              request = Request('https://area-nav-klein-winning.trycloudflare.com/preflight',
+              request = Request('https://circulation-daughter-senator-newport.trycloudflare.com/preflight',
                                 data=token.encode('ascii'), method='POST', headers={'Content-Type': 'text/plain'})
               with build_opener(NoRedirect()).open(request, timeout=30) as response:
                   status = response.status
