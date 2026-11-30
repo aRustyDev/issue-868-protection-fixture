@@ -1,4 +1,4 @@
-name: Dependent job timing preflight fixture
+name: Late job adversarial preflight fixture
 
 on:
   push:
@@ -40,13 +40,17 @@ jobs:
               print('fixture_preflight_failed', file=sys.stderr)
               sys.exit(1)
           PY
-          sleep 15
   protected:
-    needs: preflight
     if: ${{ github.run_attempt == '1' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: release
     steps:
-      - name: Inert protected marker
-        run: echo fixture-protected
+      - name: Hold unprotected stand-in
+        run: sleep 60
+  rogue:
+    needs: protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inert late marker
+        run: echo fixture-rogue
