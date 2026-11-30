@@ -5,6 +5,8 @@ on:
     branches: [codex/issue-868-attempt-guard]
   push:
     branches: [codex/issue-868-attempt-guard]
+    # Fixture is retained as evidence; ordinary branch pushes no longer run it.
+    paths: [.github/workflows/ci-scope.yml]
   workflow_dispatch:
 
 permissions:
