@@ -1,0 +1,25 @@
+name: Job scheduling timing fixture
+
+on:
+  push:
+    branches: [codex/issue-868-job-timing]
+
+permissions: {}
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Hold preflight open
+        run: sleep 30
+
+  protected:
+    needs: preflight
+    if: ${{ github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release
+    steps:
+      - name: Print inert marker
+        run: echo guarded-job
