@@ -1,1 +1,1 @@
-synthetic stage producer A
+synthetic stage producer B
