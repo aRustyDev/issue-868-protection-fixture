@@ -134,9 +134,9 @@ def main():
     if command == 'deploy' and len(sys.argv) == 3:
         deploy(sys.argv[1], sys.argv[2])
     elif command == 'integrate' and len(sys.argv) == 2:
-        for index in range(25):
+        for index in range(61):
             inspect(sys.argv[1], True)
-            if index < 24:
+            if index < 60:
                 time.sleep(5)
     elif command == 'verify-serving' and len(sys.argv) == 2:
         inspect(sys.argv[1], True)
