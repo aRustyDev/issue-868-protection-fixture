@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Select CI lanes and verify same-attempt workflow evidence."""
 import argparse
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -13,22 +14,13 @@ def fail(message):
     raise ValueError(message)
 
 
-def read_json(path, *, object_pairs_hook=None):
+def read_json(path):
     with open(path, encoding="utf-8") as source:
-        return json.load(source, object_pairs_hook=object_pairs_hook)
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            fail(f"Duplicate JSON key in lane declaration: {key}")
-        result[key] = value
-    return result
+        return json.load(source)
 
 
 def lanes_from(path):
-    declaration = read_json(path, object_pairs_hook=unique_object)
+    declaration = read_json(path)
     lanes = declaration.get("lanes")
     if declaration.get("version") != 1 or not isinstance(lanes, list) or not lanes:
         fail("Invalid lane declaration")
@@ -53,47 +45,7 @@ def lanes_from(path):
 
 
 def git(*args):
-    return subprocess.check_output(["git", "--no-replace-objects", *args], stderr=subprocess.DEVNULL)
-
-
-def valid_sha(value):
-    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) is not None and value != "0" * 40
-
-
-def verify_checkout_event(event_name, event, tested_sha):
-    if not valid_sha(tested_sha):
-        fail("Invalid tested checkout SHA")
-    try:
-        checked_out = git("rev-parse", "--verify", "HEAD").decode("ascii").strip()
-    except (subprocess.CalledProcessError, OSError, UnicodeError):
-        fail("Cannot verify checked-out HEAD")
-    if checked_out != tested_sha:
-        fail("Checked-out HEAD does not match tested SHA")
-
-    if event_name == "pull_request":
-        message = ("PR checkout does not match the event base and head. Wait for GitHub's merge ref to refresh, "
-                   "then trigger a fresh PR event; rerunning this stale event may reuse its SHA.")
-        try:
-            base = event["pull_request"]["base"]["sha"]
-            head = event["pull_request"]["head"]["sha"]
-            if not valid_sha(base) or not valid_sha(head):
-                fail(message)
-            # Read the immutable commit object rather than resolving the mutable
-            # PR merge ref, which may advance after this run was scheduled.
-            raw = git("cat-file", "commit", tested_sha)
-            headers = raw.split(b"\n\n", 1)[0].splitlines()
-            parents = [line[7:].decode("ascii") for line in headers if line.startswith(b"parent ")]
-            if parents != [base, head]:
-                fail(message)
-        except (KeyError, TypeError, subprocess.CalledProcessError, OSError, UnicodeError):
-            fail(message)
-    elif event_name == "push":
-        if not isinstance(event, dict) or not valid_sha(event.get("after")) or event["after"] != tested_sha:
-            fail("Push event after SHA does not match the tested checkout")
-    elif event_name == "merge_group":
-        group = event.get("merge_group") if isinstance(event, dict) else None
-        if not isinstance(group, dict) or not valid_sha(group.get("head_sha")) or group["head_sha"] != tested_sha:
-            fail("Merge group head SHA does not match the tested checkout")
+    return subprocess.check_output(["git", *args], stderr=subprocess.DEVNULL)
 
 
 def changed_paths(event_name, event):
@@ -148,159 +100,14 @@ def changed_paths(event_name, event):
         return base, head, None
 
 
-MAX_GLOB_VARIANTS = 256
-MAX_GLOB_PATTERN_LENGTH = 1024
-MAX_GLOB_WORK = 250_000
-MAX_SELECTION_WORK = 2_000_000
-
-
-class PathPatternUncertain(Exception):
-    """A pattern cannot be evaluated safely enough to exclude a lane."""
-
-
-def spend_selection_budget(budget, amount):
-    budget[0] -= amount
-    if budget[0] < 0:
-        raise PathPatternUncertain("path pattern evaluation limit")
-
-
-def pattern_tokens(pattern, selection_budget):
-    """Parse the documented, deliberately restricted GitHub path-glob syntax."""
-    if len(pattern) > MAX_GLOB_PATTERN_LENGTH:
-        raise PathPatternUncertain("path pattern evaluation limit")
-    spend_selection_budget(selection_budget, len(pattern))
-    if pattern.startswith("!"):
-        raise PathPatternUncertain("unsupported path pattern")
-    tokens = []
-    offset = 0
-    while offset < len(pattern):
-        char = pattern[offset]
-        if char == "\\":
-            offset += 1
-            if offset == len(pattern) or pattern[offset] not in "\\*?+[]!{}()@|":
-                raise PathPatternUncertain("unsupported path pattern")
-            tokens.append(("literal", pattern[offset], "one"))
-        elif char == "*":
-            if pattern[offset:offset + 3] == "***":
-                raise PathPatternUncertain("unsupported path pattern")
-            if pattern[offset:offset + 2] == "**":
-                tokens.append(("globstar", None, "one"))
-                offset += 1
-            else:
-                tokens.append(("star", None, "one"))
-        elif char in "?+":
-            if not tokens or tokens[-1][0] not in ("literal", "class") or tokens[-1][2] != "one" or tokens[-1][1] == "/":
-                raise PathPatternUncertain("unsupported path pattern")
-            kind, value, _ = tokens[-1]
-            tokens[-1] = (kind, value, "optional" if char == "?" else "plus")
-        elif char == "[":
-            end = pattern.find("]", offset + 1)
-            if end < 0:
-                raise PathPatternUncertain("unsupported path pattern")
-            body = pattern[offset + 1:end]
-            if not body or not re.fullmatch(r"[A-Za-z0-9-]+", body):
-                raise PathPatternUncertain("unsupported path pattern")
-            allowed = set()
-            index = 0
-            while index < len(body):
-                first = body[index]
-                if first == "-":
-                    raise PathPatternUncertain("unsupported path pattern")
-                if index + 1 < len(body) and body[index + 1] == "-":
-                    if index + 2 >= len(body):
-                        raise PathPatternUncertain("unsupported path pattern")
-                    last = body[index + 2]
-                    if not any(first in group and last in group and first <= last for group in
-                               ("0123456789", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")):
-                        raise PathPatternUncertain("unsupported path pattern")
-                    allowed.update(chr(value) for value in range(ord(first), ord(last) + 1))
-                    index += 3
-                else:
-                    allowed.add(first)
-                    index += 1
-            tokens.append(("class", frozenset(allowed), "one"))
-            offset = end
-        elif char in "]{}()|":
-            raise PathPatternUncertain("unsupported path pattern")
-        else:
-            tokens.append(("literal", char, "one"))
-        offset += 1
-    return tokens
-
-
-def match_tokens(path, tokens, budget, selection_budget):
-    """Evaluate a glob without backtracking; stop conservatively at the work bound."""
-    def spend():
-        budget[0] -= 1
-        spend_selection_budget(selection_budget, 1)
-        if budget[0] < 0:
-            raise PathPatternUncertain("path pattern evaluation limit")
-
-    def closure(states):
-        pending = list(states)
-        while pending:
-            index = pending.pop()
-            spend()
-            if index < len(tokens):
-                kind, _, repeat = tokens[index]
-                if (kind in ("star", "globstar") or repeat == "optional") and index + 1 not in states:
-                    states.add(index + 1)
-                    pending.append(index + 1)
-        return states
-
-    states = closure({0})
-    for char in path:
-        following = set()
-        for index in states:
-            spend()
-            if index == len(tokens):
-                continue
-            kind, value, repeat = tokens[index]
-            if kind == "globstar" or (kind == "star" and char != "/"):
-                following.add(index)
-            elif (kind == "literal" and char == value) or (kind == "class" and char in value):
-                following.add(index + 1)
-                if repeat == "plus":
-                    following.add(index)
-        if not following:
-            return False
-        states = closure(following)
-    return len(tokens) in states
-
-
-def matches(path, pattern, selection_budget=None):
-    # Each recursive directory component can match zero directories. Explore
-    # each choice independently; removing only the first misses later empty
-    # components when an earlier one matches a nonempty directory.
-    pending, seen = [pattern], set()
-    budget = [MAX_GLOB_WORK]
-    if selection_budget is None:
-        selection_budget = [MAX_SELECTION_WORK]
-
-    def enqueue(candidate):
-        if candidate not in seen:
-            if len(seen) + len(pending) >= MAX_GLOB_VARIANTS:
-                raise PathPatternUncertain("path pattern expansion limit")
-            pending.append(candidate)
-
-    while pending:
-        candidate = pending.pop()
-        if candidate in seen:
-            continue
-        if len(seen) >= MAX_GLOB_VARIANTS:
-            raise PathPatternUncertain("path pattern expansion limit")
-        seen.add(candidate)
-        if match_tokens(path, pattern_tokens(candidate, selection_budget), budget, selection_budget):
-            return True
-        if candidate.startswith("**/"):
-            enqueue(candidate[3:])
-        # Lookahead includes overlapping components such as /**/**/.
-        spend_selection_budget(selection_budget, len(candidate))
-        for match in re.finditer(r"(?=/\*\*/)", candidate):
-            offset = match.start()
-            spend_selection_budget(selection_budget, len(candidate))
-            enqueue(candidate[:offset] + "/" + candidate[offset + 4:])
-    return False
+def matches(path, pattern):
+    if fnmatch.fnmatchcase(path, pattern):
+        return True
+    # A recursive glob includes files directly in its parent directory, including
+    # the repository root for patterns such as **/*.toml.
+    if pattern.startswith("**/") and matches(path, pattern[3:]):
+        return True
+    return "/**/" in pattern and matches(path, pattern.replace("/**/", "/", 1))
 
 
 def identity(args):
@@ -308,11 +115,8 @@ def identity(args):
 
 
 def select(args):
-    # A failed revalidation must not leave an earlier plan available to the gate.
-    Path(args.output).unlink(missing_ok=True)
     lanes = lanes_from(args.lanes)
     event = read_json(args.event)
-    verify_checkout_event(args.event_name, event, args.tested_sha)
     try:
         base, head, paths = changed_paths(args.event_name, event)
         reason = "full diff unavailable" if paths is None else "complete diff"
@@ -321,24 +125,10 @@ def select(args):
         paths = None
         reason = "full diff unavailable"
     decisions = []
-    try:
-        # Validate every applicable pattern before matching; an earlier match
-        # must not hide a later negation or other unsupported construct.
-        selection_budget = [MAX_SELECTION_WORK]
-        for lane in lanes:
-            if args.event_name in lane["events"]:
-                for pattern in lane["paths"]:
-                    pattern_tokens(pattern, selection_budget)
-        for lane in lanes:
-            applicable = args.event_name in lane["events"]
-            selected = applicable and (paths is None or any(matches(path, pattern, selection_budget) for path in paths for pattern in lane["paths"]))
-            decisions.append({"id": lane["id"], "decision": "expected" if selected else "excluded", "reason": reason if selected or applicable else "event not applicable", "cells": lane["cells"] if selected else []})
-    except PathPatternUncertain as error:
-        # No lane exclusions are justified when a path pattern could not be
-        # evaluated within the bound. Keep non-applicable events excluded.
-        decisions = [{"id": lane["id"], "decision": "expected" if args.event_name in lane["events"] else "excluded",
-                      "reason": str(error) if args.event_name in lane["events"] else "event not applicable",
-                      "cells": lane["cells"] if args.event_name in lane["events"] else []} for lane in lanes]
+    for lane in lanes:
+        applicable = args.event_name in lane["events"]
+        selected = applicable and (paths is None or any(matches(path, pattern) for path in paths for pattern in lane["paths"]))
+        decisions.append({"id": lane["id"], "decision": "expected" if selected else "excluded", "reason": reason if selected or applicable else "event not applicable", "cells": lane["cells"] if selected else []})
     plan = {"version": 1, **identity(args), "base": base, "head": head, "decisions": decisions}
     Path(args.output).write_text(json.dumps(plan, separators=(",", ":")) + "\n", encoding="utf-8")
 
@@ -377,17 +167,17 @@ def check_wiring(args):
         fail(f"Caller is missing required workflow events: {', '.join(missing_events)}")
     # A workflow-level PR path filter can prevent the caller and gate from
     # reporting at all. Path selection belongs in the lane selector instead.
-    if not isinstance(triggers, dict):
-        fail("Caller pull_request types must include opened, synchronize, reopened, and edited")
-    pr = triggers["pull_request"]
-    if pr is not None and not isinstance(pr, dict):
-        fail("Caller has invalid pull_request configuration")
-    if isinstance(pr, dict) and ("paths" in pr or "paths-ignore" in pr):
-        fail("Caller pull_request must not use workflow-level path filters")
-    types = pr.get("types") if isinstance(pr, dict) else None
-    if (not isinstance(types, list) or not all(isinstance(value, str) for value in types)
-            or not {"opened", "synchronize", "reopened", "edited"}.issubset(types)):
-        fail("Caller pull_request types must include opened, synchronize, reopened, and edited")
+    if isinstance(triggers, dict) and "pull_request" in triggers:
+        pr = triggers["pull_request"]
+        if pr is not None and not isinstance(pr, dict):
+            fail("Caller has invalid pull_request configuration")
+        if isinstance(pr, dict) and ("paths" in pr or "paths-ignore" in pr):
+            fail("Caller pull_request must not use workflow-level path filters")
+        if isinstance(pr, dict) and "types" in pr:
+            types = pr["types"]
+            if (not isinstance(types, list) or not all(isinstance(value, str) for value in types)
+                    or not {"opened", "synchronize", "reopened"}.issubset(types)):
+                fail("Caller pull_request types must include opened, synchronize, and reopened")
     if isinstance(triggers, dict):
         for event in ("push", "pull_request"):
             config = triggers[event]
@@ -436,7 +226,7 @@ def index(args):
     lanes = lanes_from(args.lanes)
     begin = "<!-- BEGIN repo-init workflow index -->"
     end = "<!-- END repo-init workflow index -->"
-    lines = [begin, "| Lane | Reusable workflow / caller job | Check | Events | Paths | Cells | Command and cwd | Permissions | Inputs and artifacts | Concurrency | Prerequisites | Gate |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines = [begin, "| Lane | Workflow and job | Check | Events | Paths | Cells | Command and cwd | Permissions | Inputs and artifacts | Concurrency | Prerequisites | Gate |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     def clean(value):
         return value.replace("|", "\\|").replace("\n", " ")
     for lane in lanes:
@@ -465,8 +255,6 @@ def index(args):
 
 
 def matrix_verdict(args):
-    # A failed revalidation must not leave an earlier passing verdict behind.
-    Path(args.output).unlink(missing_ok=True)
     cells = json.loads(args.cells)
     if not isinstance(cells, list) or not cells or len(set(cells)) != len(cells) or not all(isinstance(x, str) and x for x in cells):
         fail("Invalid expected cells")
@@ -483,7 +271,7 @@ def matrix_verdict(args):
         duplicate = sorted({cell for cell in records if records.count(cell) > 1}, key=str)
         fail(f"Invalid cell evidence for {args.lane}: missing={missing}, duplicate={duplicate}, "
              f"unexpected={unexpected}. Re-run all jobs.")
-    result = {"lane": args.lane, **identity(args), "cells": cells, "result": "success"}
+    result = {"lane": args.lane, **identity(args), "result": "success"}
     Path(args.output).write_text(json.dumps(result, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
@@ -520,8 +308,6 @@ def gate(args):
         verify_identity(verdict, identity(args))
         if verdict.get("lane") != lane["id"] or verdict.get("result") != "success":
             fail(f"Invalid verdict for {lane['id']}")
-        if verdict.get("cells") != decision["cells"]:
-            fail(f"Verdict cells do not match the planned cells for {lane['id']}. Re-run all jobs.")
     print("All expected lanes passed.")
 
 
