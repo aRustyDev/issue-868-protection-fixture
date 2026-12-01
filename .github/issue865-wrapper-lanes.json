@@ -15,7 +15,8 @@
         ".github/**"
       ],
       "cells": [
-        "linux"
+        "linux",
+        "windows"
       ]
     },
     {
