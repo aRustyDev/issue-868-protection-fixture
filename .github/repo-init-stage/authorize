@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Synthetic-only fixture authorization; not a release authorization."""
+import base64
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+try:
+    key = Path(sys.argv[1]).read_text(encoding='utf-8')
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', key):
+        raise ValueError('invalid fixture request')
+    repo = os.environ['GITHUB_REPOSITORY']
+    if repo != 'aRustyDev/issue-868-protection-fixture':
+        raise ValueError('wrong fixture repository')
+    body = subprocess.check_output(['gh', 'api', f'repos/{repo}/contents/.github/repo-init-stage/fixture-requests.json?ref=main'])
+    obj = json.loads(body)
+    payload = base64.b64decode(obj['content'], validate=False)
+    if len(payload) > 131072:
+        raise ValueError('fixture state too large')
+    state = json.loads(payload)
+    item = state['requests'][key]
+    if state.get('fixture_enabled') is not True or item['eligible'] is not True:
+        raise ValueError('fixture request is stale or disabled')
+    auth, policy = item['authorization'], item['artifact_policy']
+    with tempfile.TemporaryDirectory() as tmp:
+        auth_path, policy_path = Path(tmp)/'authorization.json', Path(tmp)/'policy.json'
+        auth_path.write_text(json.dumps(auth))
+        policy_path.write_text(json.dumps(policy))
+        subprocess.run([sys.executable, '.github/scripts/verify-stage-artifact.py',
+                        '--policy', str(policy_path), '--authorization', str(auth_path),
+                        '--repository', repo, '--repository-id', os.environ['GITHUB_REPOSITORY_ID']], check=True)
+    print(json.dumps(auth, sort_keys=True))
+except (IndexError, KeyError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+    print(f'synthetic fixture authorization denied: {exc}', file=sys.stderr)
+    sys.exit(1)
