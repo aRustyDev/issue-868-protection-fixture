@@ -1,0 +1,29 @@
+name: Synthetic incumbent quality
+
+on:
+  push:
+    branches: [codex/issue-868-attempt-guard]
+  pull_request:
+    branches: [codex/issue-868-attempt-guard]
+
+permissions:
+  contents: read
+
+jobs:
+  incumbent:
+    name: Clippy fixture
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Run synthetic incumbent
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -e docs/issue865-incumbent-fail; then
+            echo 'Intentional fixture failure' >&2
+            exit 1
+          fi
+          echo 'Synthetic incumbent passed.'
