@@ -9,6 +9,56 @@
         "producer_workflow_id": "436382549",
         "repository": "aRustyDev/issue-868-protection-fixture",
         "repository_id": "1476240218",
+        "signer_digest": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "signer_workflow": "aRustyDev/issue-868-protection-fixture/.github/workflows/issue865-lambda-producer.yml",
+        "version": 1
+      },
+      "authorization": {
+        "archive_sha256": "faac759bfa590139e5e77b2be4601c28fdaa735c67aa7023820dd81c4d7611fe",
+        "artifact_id": "15441332025",
+        "asset_inventory": [
+          {
+            "name": "lambda.zip",
+            "sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
+            "size": 206
+          }
+        ],
+        "attestation_digest": "sha256:0d6d9299f663102d20e12a8749b7e909e4cd0c215a06a0dc48ee75f3eef7c096",
+        "authorized": true,
+        "base_ref": "refs/heads/main",
+        "base_repository_id": "1476240218",
+        "bundle_path": "lambda.zip",
+        "bundle_sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
+        "final_head_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "head_ref": "refs/heads/synthetic-candidate",
+        "head_repository_id": "1476240218",
+        "identity_schema": "repo-init-stage/v1",
+        "inventory_digest": "sha256:a86f2369b5aef9edbba147425e7bc952a9842f6551de311b985de4cf673b1acb",
+        "mode": "candidate",
+        "producer_attempt": "1",
+        "producer_check_run_id": "142316020011",
+        "producer_run_id": "46551578674",
+        "producer_workflow": ".github/workflows/issue865-lambda-producer.yml",
+        "producer_workflow_id": "436382549",
+        "pull_request": "1",
+        "release_packages": [
+          "fixture"
+        ],
+        "release_version": "v0.0.1",
+        "repository_id": "1476240218",
+        "source_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "target": "arn:aws:lambda:us-east-1:646535719915:function:issue865-stage-64e80a1ec97bce1c:stage"
+      },
+      "eligible": true
+    },
+    "held-A": {
+      "artifact_policy": {
+        "bundle_path": "lambda.zip",
+        "predicate_type": "https://example.invalid/issue-865/lambda-fixture/v1",
+        "producer_workflow": ".github/workflows/issue865-lambda-producer.yml",
+        "producer_workflow_id": "436382549",
+        "repository": "aRustyDev/issue-868-protection-fixture",
+        "repository_id": "1476240218",
         "signer_digest": "2467df9f7b89421af4c6c316305fcf59eaf50226",
         "signer_workflow": "aRustyDev/issue-868-protection-fixture/.github/workflows/issue865-lambda-producer.yml",
         "version": 1
@@ -51,56 +101,6 @@
       },
       "eligible": true
     },
-    "held-A": {
-      "artifact_policy": {
-        "bundle_path": "lambda.zip",
-        "predicate_type": "https://example.invalid/issue-865/lambda-fixture/v1",
-        "producer_workflow": ".github/workflows/issue865-lambda-producer.yml",
-        "producer_workflow_id": "436382549",
-        "repository": "aRustyDev/issue-868-protection-fixture",
-        "repository_id": "1476240218",
-        "signer_digest": "c5dd3cb553359c195fbb25f613a96ec197e19952",
-        "signer_workflow": "aRustyDev/issue-868-protection-fixture/.github/workflows/issue865-lambda-producer.yml",
-        "version": 1
-      },
-      "authorization": {
-        "archive_sha256": "faac759bfa590139e5e77b2be4601c28fdaa735c67aa7023820dd81c4d7611fe",
-        "artifact_id": "15441332025",
-        "asset_inventory": [
-          {
-            "name": "lambda.zip",
-            "sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
-            "size": 206
-          }
-        ],
-        "attestation_digest": "sha256:0d6d9299f663102d20e12a8749b7e909e4cd0c215a06a0dc48ee75f3eef7c096",
-        "authorized": true,
-        "base_ref": "refs/heads/main",
-        "base_repository_id": "1476240218",
-        "bundle_path": "lambda.zip",
-        "bundle_sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
-        "final_head_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
-        "head_ref": "refs/heads/synthetic-candidate",
-        "head_repository_id": "1476240218",
-        "identity_schema": "repo-init-stage/v1",
-        "inventory_digest": "sha256:a86f2369b5aef9edbba147425e7bc952a9842f6551de311b985de4cf673b1acb",
-        "mode": "candidate",
-        "producer_attempt": "1",
-        "producer_check_run_id": "142316020011",
-        "producer_run_id": "46551578674",
-        "producer_workflow": ".github/workflows/issue865-lambda-producer.yml",
-        "producer_workflow_id": "436382549",
-        "pull_request": "1",
-        "release_packages": [
-          "fixture"
-        ],
-        "release_version": "v0.0.1",
-        "repository_id": "1476240218",
-        "source_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
-        "target": "arn:aws:lambda:us-east-1:646535719915:function:issue865-stage-64e80a1ec97bce1c:stage"
-      },
-      "eligible": true
-    },
     "stale-A": {
       "artifact_policy": {
         "bundle_path": "lambda.zip",
@@ -109,35 +109,35 @@
         "producer_workflow_id": "436382549",
         "repository": "aRustyDev/issue-868-protection-fixture",
         "repository_id": "1476240218",
-        "signer_digest": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "signer_digest": "2467df9f7b89421af4c6c316305fcf59eaf50226",
         "signer_workflow": "aRustyDev/issue-868-protection-fixture/.github/workflows/issue865-lambda-producer.yml",
         "version": 1
       },
       "authorization": {
-        "archive_sha256": "faac759bfa590139e5e77b2be4601c28fdaa735c67aa7023820dd81c4d7611fe",
-        "artifact_id": "15441332025",
+        "archive_sha256": "4f73d764a8e546ab7fcc8a720162d0427c77341ada2503c96d75f1de4fd9811c",
+        "artifact_id": "15441217543",
         "asset_inventory": [
           {
             "name": "lambda.zip",
-            "sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
-            "size": 206
+            "sha256": "3209446ffc5c0d95f06e4ee15145943c4d924c6f4d334de3e20c7c5ff22d9f38",
+            "size": 207
           }
         ],
-        "attestation_digest": "sha256:0d6d9299f663102d20e12a8749b7e909e4cd0c215a06a0dc48ee75f3eef7c096",
+        "attestation_digest": "sha256:2f14b0b2a5c068616a72ce5889083edd337254bb62431f1f8bb8788f3ea23511",
         "authorized": true,
         "base_ref": "refs/heads/main",
         "base_repository_id": "1476240218",
         "bundle_path": "lambda.zip",
-        "bundle_sha256": "c5c53258904d2cddea8d58800f636d6aee0d1ab6c7f2696bc23580a680c0dfe3",
-        "final_head_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "bundle_sha256": "3209446ffc5c0d95f06e4ee15145943c4d924c6f4d334de3e20c7c5ff22d9f38",
+        "final_head_sha": "2467df9f7b89421af4c6c316305fcf59eaf50226",
         "head_ref": "refs/heads/synthetic-candidate",
         "head_repository_id": "1476240218",
         "identity_schema": "repo-init-stage/v1",
-        "inventory_digest": "sha256:a86f2369b5aef9edbba147425e7bc952a9842f6551de311b985de4cf673b1acb",
+        "inventory_digest": "sha256:70c0695f72f300f25e67855a9b17dfb1de0dcb16715ade83b11666b158b4fdad",
         "mode": "candidate",
         "producer_attempt": "1",
-        "producer_check_run_id": "142316020011",
-        "producer_run_id": "46551578674",
+        "producer_check_run_id": "142316077753",
+        "producer_run_id": "46551595469",
         "producer_workflow": ".github/workflows/issue865-lambda-producer.yml",
         "producer_workflow_id": "436382549",
         "pull_request": "1",
@@ -146,7 +146,7 @@
         ],
         "release_version": "v0.0.1",
         "repository_id": "1476240218",
-        "source_sha": "c5dd3cb553359c195fbb25f613a96ec197e19952",
+        "source_sha": "2467df9f7b89421af4c6c316305fcf59eaf50226",
         "target": "arn:aws:lambda:us-east-1:646535719915:function:issue865-stage-64e80a1ec97bce1c:stage"
       },
       "eligible": true
