@@ -1,69 +1,24 @@
-name: Synthetic dispatch attestation fixture
-
+name: Disable fence fixture
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
-  actions: read
-  id-token: write
-  attestations: write
-
+    inputs:
+      scenario:
+        description: 'quick or hold'
+        required: true
+        type: choice
+        options:
+          - quick
+          - hold
+permissions: {}
 jobs:
-  synthetic:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - name: Check dispatch checkout identity
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          printf 'Dispatch checkout: %s\n' "$GITHUB_SHA"
-      - name: Create synthetic bundle
-        run: printf 'issue-868 synthetic attestation fixture\n' > build-bundle.tar
-      - name: Upload synthetic artifact
-        id: upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: issue-868-attestation-${{ github.run_id }}-${{ github.run_attempt }}
-          path: build-bundle.tar
-          retention-days: 1
-          if-no-files-found: error
-      - name: Construct synthetic predicate
+      - name: Hold a run while disabled
         env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-          ARCHIVE_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+          SCENARIO: ${{ inputs.scenario }}
         run: |
-          set -euo pipefail
-          workflow_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq '.workflow_id')
-          export FIXTURE_WORKFLOW_ID="$workflow_id"
-          python3 - <<'PY'
-          import json, os, re
-          e = os.environ
-          assert re.fullmatch(r'[0-9a-f]{64}', e['ARCHIVE_DIGEST'])
-          predicate = {
-              'repository': e['GITHUB_REPOSITORY'],
-              'repository_id': e['GITHUB_REPOSITORY_ID'],
-              'producer_workflow_id': e['FIXTURE_WORKFLOW_ID'],
-              'producer_run_id': e['GITHUB_RUN_ID'],
-              'producer_attempt': e['GITHUB_RUN_ATTEMPT'],
-              'source_sha': e['GITHUB_SHA'],
-              'artifact_id': e['ARTIFACT_ID'],
-              'archive_sha256': 'sha256:' + e['ARCHIVE_DIGEST'],
-          }
-          with open('predicate.json', 'w', encoding='utf-8') as output:
-              json.dump(predicate, output, sort_keys=True)
-          print(json.dumps(predicate, sort_keys=True))
-          PY
-      - name: Attest synthetic bundle
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: build-bundle.tar
-          predicate-type: https://example.invalid/issue-868/stage-artifact/v1
-          predicate-path: predicate.json
+          echo "started:$SCENARIO"
+          if [ "$SCENARIO" = hold ]; then sleep 100; fi
+          echo "completed:$SCENARIO"
