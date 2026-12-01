@@ -1,0 +1,80 @@
+name: Synthetic PR merge artifact fixture
+
+on:
+  pull_request:
+    branches: [codex/issue-868-attempt-guard]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+  attestations: write
+
+jobs:
+  synthetic-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check synthetic merge checkout
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$GITHUB_SHA" != "$PR_HEAD"
+          printf 'Synthetic PR fixture bundle only\n' > build-bundle.tar
+          printf 'PR head: %s\nMerge checkout: %s\n' "$PR_HEAD" "$GITHUB_SHA"
+      - name: Upload synthetic bundle
+        id: bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: issue865-pr-merge-bundle-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build-bundle.tar
+          retention-days: 1
+          if-no-files-found: error
+      - name: Construct synthetic predicate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          ARTIFACT_ID: ${{ steps.bundle.outputs.artifact-id }}
+          ARCHIVE_DIGEST: ${{ steps.bundle.outputs.artifact-digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PRODUCER_WORKFLOW_ID="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .workflow_id)"
+          export PRODUCER_WORKFLOW_ID
+          python3 - <<'PY'
+          import json, os, re
+          e = os.environ
+          for key in ('GITHUB_REPOSITORY_ID', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'PRODUCER_WORKFLOW_ID', 'ARTIFACT_ID'):
+              assert re.fullmatch(r'[1-9][0-9]*', e[key])
+          assert re.fullmatch(r'[0-9a-f]{64}', e['ARCHIVE_DIGEST'])
+          predicate = {
+              'repository': e['GITHUB_REPOSITORY'],
+              'repository_id': e['GITHUB_REPOSITORY_ID'],
+              'producer_workflow_id': e['PRODUCER_WORKFLOW_ID'],
+              'producer_run_id': e['GITHUB_RUN_ID'],
+              'producer_attempt': e['GITHUB_RUN_ATTEMPT'],
+              'source_sha': e['GITHUB_SHA'],
+              'artifact_id': e['ARTIFACT_ID'],
+              'archive_sha256': 'sha256:' + e['ARCHIVE_DIGEST'],
+          }
+          with open('predicate.json', 'w', encoding='utf-8') as out:
+              json.dump(predicate, out, sort_keys=True, separators=(',', ':'))
+          print('Synthetic fixture workflow ID:', e['PRODUCER_WORKFLOW_ID'])
+          print('Synthetic fixture artifact ID:', e['ARTIFACT_ID'])
+          print('Synthetic fixture archive SHA-256:', e['ARCHIVE_DIGEST'])
+          PY
+      - name: Attest synthetic merge bundle
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build-bundle.tar
+          predicate-type: https://example.invalid/issue-865/pr-merge-artifact/v1
+          predicate-path: predicate.json
