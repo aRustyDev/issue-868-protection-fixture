@@ -1,5 +1,5 @@
 {
-  "fixture_enabled": true,
+  "fixture_enabled": false,
   "requests": {
     "current-B": {
       "artifact_policy": {
