@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "lanes": [
+    {
+      "id": "build",
+      "job": "build",
+      "workflow": ".github/workflows/build.yml",
+      "check": "build",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        ".github/**"
+      ],
+      "cells": [
+        "linux",
+        "windows"
+      ]
+    },
+    {
+      "id": "security",
+      "job": "security",
+      "workflow": ".github/workflows/security.yml",
+      "check": "security",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        ".github/**"
+      ],
+      "cells": [
+        "linux"
+      ]
+    }
+  ]
+}
