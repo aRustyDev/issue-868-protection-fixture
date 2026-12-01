@@ -2,9 +2,9 @@ name: Exact-head CI rerun fixture
 
 on:
   pull_request:
-    branches: [main]
+    types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [main, codex/issue-868-job-timing]
   workflow_dispatch:
   merge_group:
 
