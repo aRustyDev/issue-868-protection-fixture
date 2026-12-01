@@ -27,6 +27,9 @@ def check_caller():
                             check=True, stdout=subprocess.PIPE)
     caller = json.loads(result.stdout)
     role = os.environ['ISSUE865_ROLE_NAME']
+    function = os.environ['ISSUE865_FUNCTION_NAME']
+    if role not in (function + '-stage', function + '-operator'):
+        fail('unexpected fixture role name')
     expected = f'arn:aws:sts::646535719915:assumed-role/{role}/'
     if not role or caller.get('Account') != '646535719915' or not caller.get('Arn', '').startswith(expected):
         fail('unexpected fixture role or account')
@@ -67,6 +70,35 @@ def verify_version(identity_value, version):
         fail('published function identity or code digest mismatch')
 
 
+def matching_published_version(expected):
+    # The CLI auto-paginates, but cap the total and reject a continuation so
+    # a partial listing cannot make a matching version appear unique.
+    result = aws('list-versions-by-function', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'],
+                 '--max-items', '201')
+    if not isinstance(result, dict) or result.get('NextToken') or result.get('NextMarker'):
+        fail('incomplete published version listing')
+    versions = result.get('Versions')
+    if not isinstance(versions, list) or not versions or len(versions) > 200:
+        fail('invalid published version listing')
+    seen, matches = set(), []
+    function_arn = expected['target'].removesuffix(':stage')
+    for item in versions:
+        if not isinstance(item, dict):
+            fail('invalid published version listing')
+        version, code = item.get('Version'), item.get('CodeSha256')
+        if (not isinstance(version, str) or
+                (version != '$LATEST' and not re.fullmatch(r'[1-9][0-9]*', version)) or
+                version in seen or item.get('FunctionArn') != function_arn + ':' + version or
+                not isinstance(code, str) or not re.fullmatch(r'[A-Za-z0-9+/]{43}=', code)):
+            fail('invalid published version listing')
+        seen.add(version)
+        if version != '$LATEST' and code == digest64(expected['bundle_sha256']):
+            matches.append(version)
+    if len(matches) > 1:
+        fail('ambiguous matching published versions')
+    return matches[0] if matches else None
+
+
 def alias_version(expected):
     alias = aws('get-alias', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'], '--name', 'stage')
     if alias.get('AliasArn') != expected['target']:
@@ -87,12 +119,14 @@ def deploy(authorization, bundle):
     before = alias_version(expected)
     if not before.get('RevisionId'):
         fail('alias revision missing')
-    uploaded = aws('update-function-code', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'],
-                   '--zip-file', 'fileb://' + str(path), '--publish')
-    version = uploaded.get('Version', '')
-    if uploaded.get('CodeSha256') != digest64(expected['bundle_sha256']):
-        fail('upload code digest mismatch')
-    aws('wait', 'function-updated-v2', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'])
+    version = matching_published_version(expected)
+    if version is None:
+        uploaded = aws('update-function-code', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'],
+                       '--zip-file', 'fileb://' + str(path), '--publish')
+        version = uploaded.get('Version', '')
+        if uploaded.get('CodeSha256') != digest64(expected['bundle_sha256']):
+            fail('upload code digest mismatch')
+        aws('wait', 'function-updated-v2', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'])
     verify_version(expected, version)
     aws('update-alias', '--function-name', os.environ['ISSUE865_FUNCTION_NAME'], '--name', 'stage',
         '--function-version', version, '--revision-id', before['RevisionId'])
