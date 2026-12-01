@@ -149,7 +149,7 @@
         "source_sha": "2467df9f7b89421af4c6c316305fcf59eaf50226",
         "target": "arn:aws:lambda:us-east-1:646535719915:function:issue865-stage-64e80a1ec97bce1c:stage"
       },
-      "eligible": true
+      "eligible": false
     }
   }
 }
