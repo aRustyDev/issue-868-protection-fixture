@@ -1,0 +1,99 @@
+name: CI scope fixture
+
+on:
+  pull_request:
+    branches: [codex/issue-868-attempt-guard]
+  push:
+    branches: [codex/issue-868-attempt-guard]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  selector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+      test_expected: ${{ steps.select.outputs.test_expected }}
+      test_cells: ${{ steps.select.outputs.test_cells }}
+      docs_expected: ${{ steps.select.outputs.docs_expected }}
+      docs_cells: ${{ steps.select.outputs.docs_cells }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Select lanes
+        id: select
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/repo-init-ci-scope.py check-wiring \
+            --lanes .github/ci-scope-lanes.json --workflow .github/workflows/ci-scope.yml \
+            --default-branch codex/issue-868-attempt-guard
+          python3 .github/scripts/repo-init-ci-scope.py select \
+            --lanes .github/ci-scope-lanes.json --event "$GITHUB_EVENT_PATH" \
+            --event-name "$GITHUB_EVENT_NAME" --tested-sha "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --output plan.json
+          {
+            echo "### CI lane decisions"
+            echo
+            echo '```'
+            jq -r '.decisions[] | [.id, .decision, .reason] | @tsv' plan.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "plan=$(jq -c . plan.json)"
+            echo "test_expected=$(jq -r '.decisions[] | select(.id == "test") | .decision == "expected"' plan.json)"
+            echo "docs_expected=$(jq -r ' .decisions[] | select(.id == "docs") | .decision == "expected"' plan.json)"
+            echo "docs_cells=$(jq -c ' .decisions[] | select(.id == "docs") | .cells' plan.json)"
+            echo "test_cells=$(jq -c '.decisions[] | select(.id == "test") | .cells' plan.json)"
+          } >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: selector
+    if: needs.selector.outputs.test_expected == 'true'
+    uses: ./.github/workflows/scope-reusable-test.yml
+    permissions:
+      contents: read
+    with:
+      cells: ${{ needs.selector.outputs.test_cells }}
+      command: python -c 'print("synthetic fixture")'
+
+  docs:
+    needs: selector
+    if: needs.selector.outputs.docs_expected == 'true'
+    uses: ./.github/workflows/scope-reusable-docs.yml
+    permissions:
+      contents: read
+    with:
+      cells: ${{ needs.selector.outputs.docs_cells }}
+      command: python -c 'print("synthetic fixture")'
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [selector, test, docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Evaluate lane results
+        shell: bash
+        env:
+          PLAN: ${{ needs.selector.outputs.plan }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s' "$PLAN" > plan.json
+          printf '%s' "$NEEDS" > needs.json
+          python3 .github/scripts/repo-init-ci-scope.py gate \
+            --lanes .github/ci-scope-lanes.json --plan plan.json --needs needs.json \
+            --tested-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
