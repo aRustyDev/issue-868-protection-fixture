@@ -1,0 +1,1 @@
+Synthetic docs fixture
