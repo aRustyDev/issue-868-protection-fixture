@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "lanes": [
+    {
+      "id": "test",
+      "job": "test",
+      "workflow": ".github/workflows/reusable-test.yml",
+      "check": "test",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "src/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".github/**"
+      ],
+      "cells": [
+        "linux",
+        "windows"
+      ],
+      "command": "cargo test --locked --all-targets",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Expected cells; one evidence artifact per cell and verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Rust toolchain on Linux and Windows"
+    },
+    {
+      "id": "docs",
+      "job": "docs",
+      "workflow": ".github/workflows/reusable-docs.yml",
+      "check": "docs",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "src/**",
+        "docs/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        ".github/**"
+      ],
+      "cells": [
+        "linux"
+      ],
+      "command": "cargo doc --locked --no-deps && rustdoc docs/guide.md -o target/guide",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Same-attempt verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Rust toolchain"
+    },
+    {
+      "id": "build",
+      "job": "build",
+      "workflow": ".github/workflows/build.yml",
+      "check": "build",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "src/**",
+        "Cargo.toml",
+        "Cargo.lock",
+        "Dockerfile",
+        ".dockerignore",
+        ".github/**"
+      ],
+      "cells": [
+        "linux"
+      ],
+      "command": "docker build, smoke, and save",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Same-attempt verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Docker daemon"
+    }
+  ]
+}
