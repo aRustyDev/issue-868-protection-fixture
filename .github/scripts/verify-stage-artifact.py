@@ -53,7 +53,8 @@ def verify(policy_path, authorization_path, repository, repository_id):
     expected_policy = {"version", "repository", "repository_id", "producer_workflow",
                        "producer_workflow_id", "signer_workflow", "signer_digest",
                        "predicate_type", "bundle_path"}
-    require(set(policy) == expected_policy and type(policy["version"]) is int and policy["version"] == 1,
+    require(set(policy) in (expected_policy, expected_policy | {"producer_ref"})
+            and type(policy["version"]) is int and policy["version"] == 1,
             "Invalid reviewed artifact policy")
     require(re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository) is not None
             and all(part not in (".", "..") for part in repository.split("/"))
@@ -62,6 +63,13 @@ def verify(policy_path, authorization_path, repository, repository_id):
     require(policy["repository"] == repository and policy["repository_id"] == repository_id
             and auth.get("authorized") is True and auth.get("repository_id") == repository_id,
             "Repository or authorization mismatch")
+    if "producer_ref" in policy:
+        ref = policy["producer_ref"]
+        require(isinstance(ref, str) and re.fullmatch(r"refs/heads/[A-Za-z0-9._/-]+", ref) is not None
+                and not ref.endswith(".") and ".." not in ref and "//" not in ref
+                and all(part and not part.startswith(".") and not part.endswith(".lock")
+                        for part in ref.removeprefix("refs/heads/").split("/")),
+                "Invalid reviewed producer branch ref")
     workflow = policy["producer_workflow"]
     require(isinstance(workflow, str)
             and re.fullmatch(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml", workflow) is not None
@@ -112,6 +120,8 @@ def verify(policy_path, authorization_path, repository, repository_id):
                    "--source-sha", auth["source_sha"], "--signer-workflow", policy["signer_workflow"],
                    "--signer-digest", policy["signer_digest"], "--predicate-type", policy["predicate_type"],
                    "--bundle-path", bundle_path, "--output-dir", directory]
+        if "producer_ref" in policy:
+            command.extend(["--producer-ref", policy["producer_ref"]])
         if "pull_request" in auth:
             command.extend(["--pull-request", auth["pull_request"]])
         try:
@@ -127,10 +137,12 @@ def verify(policy_path, authorization_path, repository, repository_id):
                     "archive_sha256": "sha256:" + auth["archive_sha256"], "bundle_sha256": auth["bundle_sha256"]}
         require(record == expected, "Verified artifact differs from authorization")
         require(sha256_file(result_dir / "bundle") == auth["bundle_sha256"], "Verified bundle differs from authorization")
-        attestation_path = result_dir / "verified-attestation.json"
-        # This pins the exact verifier output bytes, not an independent signature.
-        require(attestation_path.stat().st_size <= 8 * 1024 * 1024
-                and "sha256:" + sha256_file(attestation_path) == auth["attestation_digest"],
+        identity = read_object(result_dir / "attestation-identity.json", 1024)
+        # The verifier checks the signature and derives this versioned identity;
+        # this comparison is not an independent signature verification.
+        require(set(identity) == {"scheme", "digest"}
+                and identity.get("scheme") == "dsse-cert-sha256-v1"
+                and identity.get("digest") == auth["attestation_digest"],
                 "Verified attestation differs from authorization")
 
 
