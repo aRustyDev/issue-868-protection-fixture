@@ -1,0 +1,42 @@
+name: Synthetic attestation verification diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the synthetic producer A artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/issue865-attestation-diagnostic"
+          mkdir -p "$dir"
+          gh --version > "$dir/gh-version.txt"
+          python3 .github/scripts/verify-artifact.py \
+            --repo aRustyDev/issue-868-protection-fixture \
+            --repository-id 1476240218 \
+            --run 46551578674 --attempt 1 --artifact 15441332025 \
+            --workflow-id 436382549 \
+            --source-sha c5dd3cb553359c195fbb25f613a96ec197e19952 \
+            --signer-workflow aRustyDev/issue-868-protection-fixture/.github/workflows/issue865-lambda-producer.yml \
+            --signer-digest c5dd3cb553359c195fbb25f613a96ec197e19952 \
+            --predicate-type https://example.invalid/issue-865/lambda-fixture/v1 \
+            --bundle-path lambda.zip --output-dir "$dir"
+      - name: Upload synthetic diagnostic
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: issue865-attestation-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/issue865-attestation-diagnostic
+          if-no-files-found: warn
+          retention-days: 1
