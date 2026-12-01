@@ -48,6 +48,30 @@
       "handoffs": "Expected cells; one evidence artifact per cell and verdict",
       "concurrency": "PR runs cancel superseded runs",
       "prerequisites": "Python and project test suite"
+    },
+    {
+      "id": "smoke",
+      "job": "smoke",
+      "workflow": ".github/workflows/scope-reusable-smoke.yml",
+      "check": "smoke",
+      "events": [
+        "pull_request",
+        "push",
+        "workflow_dispatch"
+      ],
+      "paths": [
+        "docs/**"
+      ],
+      "cells": [
+        "linux",
+        "windows"
+      ],
+      "command": "python -c \"print('independent fixture')\"",
+      "cwd": ".",
+      "permissions": "contents: read",
+      "handoffs": "Expected cells; one evidence artifact per cell and verdict",
+      "concurrency": "PR runs cancel superseded runs",
+      "prerequisites": "Synthetic runner"
     }
   ]
 }

@@ -24,6 +24,8 @@ jobs:
       test_cells: ${{ steps.select.outputs.test_cells }}
       docs_expected: ${{ steps.select.outputs.docs_expected }}
       docs_cells: ${{ steps.select.outputs.docs_cells }}
+      smoke_expected: ${{ steps.select.outputs.smoke_expected }}
+      smoke_cells: ${{ steps.select.outputs.smoke_cells }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -54,6 +56,8 @@ jobs:
             echo "docs_expected=$(jq -r ' .decisions[] | select(.id == "docs") | .decision == "expected"' plan.json)"
             echo "docs_cells=$(jq -c ' .decisions[] | select(.id == "docs") | .cells' plan.json)"
             echo "test_cells=$(jq -c '.decisions[] | select(.id == "test") | .cells' plan.json)"
+            echo "smoke_expected=$(jq -r '.decisions[] | select(.id == "smoke") | .decision == "expected"' plan.json)"
+            echo "smoke_cells=$(jq -c '.decisions[] | select(.id == "smoke") | .cells' plan.json)"
           } >> "$GITHUB_OUTPUT"
 
   test:
@@ -76,10 +80,20 @@ jobs:
       cells: ${{ needs.selector.outputs.docs_cells }}
       command: python -c 'print("synthetic fixture")'
 
+  smoke:
+    needs: selector
+    if: needs.selector.outputs.smoke_expected == 'true'
+    uses: ./.github/workflows/scope-reusable-smoke.yml
+    permissions:
+      contents: read
+    with:
+      cells: ${{ needs.selector.outputs.smoke_cells }}
+      command: python -c 'print("independent fixture")'
+
   gate:
     name: CI gate
     if: always()
-    needs: [selector, test, docs]
+    needs: [selector, test, docs, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
