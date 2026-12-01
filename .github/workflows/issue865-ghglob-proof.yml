@@ -1,0 +1,31 @@
+name: Synthetic path lane
+on:
+  workflow_call:
+    inputs:
+      lane:
+        required: true
+        type: string
+    outputs:
+      verdict:
+        value: ${{ jobs.evidence.outputs.verdict }}
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verdict: ${{ steps.report.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify checkout and report synthetic singleton
+        id: report
+        shell: bash
+        env:
+          LANE: ${{ inputs.lane }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -c 'import json,os; print("verdict="+json.dumps({"lane":os.environ["LANE"],"tested_sha":os.environ["GITHUB_SHA"],"run_id":os.environ["GITHUB_RUN_ID"],"attempt":os.environ["GITHUB_RUN_ATTEMPT"],"cells":["linux"],"result":"success"},separators=(",", ":")))' >> "$GITHUB_OUTPUT"

@@ -1,0 +1,84 @@
+name: Synthetic GitHub path selector
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+      code_expected: ${{ steps.select.outputs.code_expected }}
+      docs_expected: ${{ steps.select.outputs.docs_expected }}
+      old_expected: ${{ steps.select.outputs.old_expected }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select declared lanes
+        id: select
+        shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/issue865-ghglob-ci.py check-wiring --lanes .github/issue865-ghglob-lanes.json --workflow .github/workflows/issue865-ghglob-ci.yml --default-branch "$DEFAULT_BRANCH"
+          python3 .github/scripts/issue865-ghglob-ci.py select --lanes .github/issue865-ghglob-lanes.json --event "$GITHUB_EVENT_PATH" --event-name "$GITHUB_EVENT_NAME" --tested-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --output plan.json
+          {
+            echo "plan=$(jq -c . plan.json)"
+            echo "code_expected=$(jq -r '.decisions[] | select(.id == "code") | .decision == "expected"' plan.json)"
+            echo "docs_expected=$(jq -r '.decisions[] | select(.id == "docs") | .decision == "expected"' plan.json)"
+            echo "old_expected=$(jq -r '.decisions[] | select(.id == "old") | .decision == "expected"' plan.json)"
+          } >> "$GITHUB_OUTPUT"
+  code:
+    needs: selector
+    if: needs.selector.outputs.code_expected == 'true'
+    uses: ./.github/workflows/issue865-ghglob-proof.yml
+    permissions:
+      contents: read
+    with:
+      lane: code
+  docs:
+    needs: selector
+    if: needs.selector.outputs.docs_expected == 'true'
+    uses: ./.github/workflows/issue865-ghglob-proof.yml
+    permissions:
+      contents: read
+    with:
+      lane: docs
+  old:
+    needs: selector
+    if: needs.selector.outputs.old_expected == 'true'
+    uses: ./.github/workflows/issue865-ghglob-proof.yml
+    permissions:
+      contents: read
+    with:
+      lane: old
+  gate:
+    name: Synthetic path gate
+    if: always()
+    needs: [selector, code, docs, old]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Evaluate lane results
+        shell: bash
+        env:
+          PLAN: ${{ needs.selector.outputs.plan }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s' "$PLAN" > plan.json
+          printf '%s' "$NEEDS" > needs.json
+          python3 .github/scripts/issue865-ghglob-ci.py gate --lanes .github/issue865-ghglob-lanes.json --plan plan.json --needs needs.json --tested-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
