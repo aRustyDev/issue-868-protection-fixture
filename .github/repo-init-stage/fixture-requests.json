@@ -23,7 +23,7 @@
             "size": 207
           }
         ],
-        "attestation_digest": "sha256:f5f937174c222b84b9e50fad05d8c9bf2da04cb9a067d9a8942e817e647a786a",
+        "attestation_digest": "sha256:2f14b0b2a5c068616a72ce5889083edd337254bb62431f1f8bb8788f3ea23511",
         "authorized": true,
         "base_ref": "refs/heads/main",
         "base_repository_id": "1476240218",
@@ -73,7 +73,7 @@
             "size": 206
           }
         ],
-        "attestation_digest": "sha256:ca1da3458a114851807ac95baeca64ea2f779a93a67f739c60ead79e6bf3a42b",
+        "attestation_digest": "sha256:0d6d9299f663102d20e12a8749b7e909e4cd0c215a06a0dc48ee75f3eef7c096",
         "authorized": true,
         "base_ref": "refs/heads/main",
         "base_repository_id": "1476240218",
@@ -123,7 +123,7 @@
             "size": 206
           }
         ],
-        "attestation_digest": "sha256:ca1da3458a114851807ac95baeca64ea2f779a93a67f739c60ead79e6bf3a42b",
+        "attestation_digest": "sha256:0d6d9299f663102d20e12a8749b7e909e4cd0c215a06a0dc48ee75f3eef7c096",
         "authorized": true,
         "base_ref": "refs/heads/main",
         "base_repository_id": "1476240218",
