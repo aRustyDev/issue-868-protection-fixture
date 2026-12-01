@@ -1,0 +1,116 @@
+name: Synthetic retarget CI fixture
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  selector:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+      test_expected: ${{ steps.select.outputs.test_expected }}
+      test_cells: ${{ steps.select.outputs.test_cells }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Select lanes
+        id: select
+        shell: bash
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 .github/scripts/issue865-retarget-ci.py check-wiring \
+            --lanes .github/issue865-retarget-lanes.json --workflow .github/workflows/issue865-retarget.yml --default-branch "$DEFAULT_BRANCH"
+          python3 .github/scripts/issue865-retarget-ci.py select \
+            --lanes .github/issue865-retarget-lanes.json --event "$GITHUB_EVENT_PATH" \
+            --event-name "$GITHUB_EVENT_NAME" --tested-sha "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --output plan.json
+          {
+            echo "### CI lane decisions"
+            echo
+            echo '```'
+            jq -r '.decisions[] | [.id, .decision, .reason] | @tsv' plan.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "plan=$(jq -c . plan.json)"
+            echo "test_expected=$(jq -r '.decisions[] | select(.id == "test") | .decision == "expected"' plan.json)"
+            echo "test_cells=$(jq -c '.decisions[] | select(.id == "test") | .cells' plan.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record retarget context
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import json, os, subprocess
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as source:
+              event = json.load(source)
+          with open('plan.json', encoding='utf-8') as source:
+              plan = json.load(source)
+          pr = event['pull_request']
+          context = {'action': event['action'], 'base_ref': pr['base']['ref'],
+                     'base_sha': pr['base']['sha'], 'head_sha': pr['head']['sha'],
+                     'tested_sha': os.environ['GITHUB_SHA'],
+                     'parents': subprocess.check_output(['git', 'show', '-s', '--format=%P', 'HEAD'], text=True).split(),
+                     'plan': plan}
+          with open('retarget-context.json', 'w', encoding='utf-8') as out:
+              json.dump(context, out, sort_keys=True)
+          print(json.dumps(context, sort_keys=True))
+          PYCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'pull_request'
+        with:
+          name: issue865-retarget-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: retarget-context.json
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    needs: selector
+    if: needs.selector.outputs.test_expected == 'true'
+    uses: ./.github/workflows/issue865-retarget-lane.yml
+    permissions:
+      contents: read
+    with:
+      cells: ${{ needs.selector.outputs.test_cells }}
+      command: python -c 'print("synthetic retarget case")'
+
+  gate:
+    name: CI gate
+    if: always()
+    needs: [selector, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Evaluate lane results
+        shell: bash
+        env:
+          PLAN: ${{ needs.selector.outputs.plan }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf '%s' "$PLAN" > plan.json
+          printf '%s' "$NEEDS" > needs.json
+          python3 .github/scripts/issue865-retarget-ci.py gate \
+            --lanes .github/issue865-retarget-lanes.json --plan plan.json --needs needs.json \
+            --tested-sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
