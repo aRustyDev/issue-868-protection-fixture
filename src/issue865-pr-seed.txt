@@ -1,0 +1,1 @@
+Synthetic fixture source for cross-scope rename.
